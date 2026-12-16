@@ -240,7 +240,8 @@ class PublisherTransactionTests(unittest.TestCase):
             sources['proxy.txt'] = ['+.' + domain for domain in cases['proxy']]
             sources['gfw.txt'] = list(sources['proxy.txt'])
             original_proxy = list(sources['proxy.txt'])
-            with patch.object(publish, 'ROOT', root), patch.object(publish, 'fetch', side_effect=lambda url: encode(sources[url.rsplit('/', 1)[-1]])), patch.object(publish, 'review_core') as core_review:
+            with patch('ip_source.resolve', return_value=(sources['cncidr.txt'], 'primary', 'f'*40)), \
+                    patch.object(publish, 'ROOT', root), patch.object(publish, 'fetch', side_effect=lambda url: encode(sources[url.rsplit('/', 1)[-1]])), patch.object(publish, 'review_core') as core_review:
                 publish.build(key, 'a' * 40, core=root / 'core')
                 core_review.assert_called_once()
                 first = (root / 'latest/version.json').read_bytes()
@@ -306,6 +307,7 @@ class SignedPanelPublicationTests(unittest.TestCase):
         sources = {'direct.txt': 'local.example', 'proxy.txt': 'remote.example', 'gfw.txt': 'remote.example',
                    'cncidr.txt': '192.0.2.0/24'}
         self.enterContext(patch.object(publish, 'ROOT', path))
+        self.enterContext(patch('ip_source.resolve', return_value=([sources['cncidr.txt']], 'primary', 'f'*40)))
         self.enterContext(patch.object(publish, 'fetch', side_effect=lambda url: encode([sources[url.rsplit('/', 1)[-1]]])))
         self.core = Path(os.environ.get('SSRVPN_TEST_RULE_CORE', '/unused'))
         if not os.environ.get('SSRVPN_TEST_RULE_CORE'):

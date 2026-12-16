@@ -2,6 +2,7 @@
 """Build a bounded, signed SSRVPN data snapshot; never accept upstream policies."""
 import argparse
 import panel_rules
+import ip_source
 import ast
 import base64
 import hashlib
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parent
 LIMIT = 4 * 1024 * 1024
 UPSTREAM = 'Loyalsoldier/clash-rules'
 SOURCES = {'cn.yaml': 'direct.txt', 'gfw.yaml': 'gfw.txt',
-           'foreign_services.yaml': 'proxy.txt', 'company_asn.yaml': 'cncidr.txt'}
+           'foreign_services.yaml': 'proxy.txt', ip_source.NAME: None}
 PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+')
 DOMAIN = re.compile(r'(?:\+\.)?[a-z0-9_*?][a-z0-9._*?+-]*')
 VERSION = re.compile(r'(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})')
@@ -115,7 +116,9 @@ def fresh_data(previous, old_entries, upstream_commit):
     for name in ['ai_services.yaml', 'streaming_services.yaml', 'china_domains.yaml', 'user_feedback_rules.yaml']:
         payloads[name] = read_payload((ROOT / 'baseline' / name).read_text(), 'domain')
     for name, source in SOURCES.items():
-        behavior = 'ipcidr' if name == 'company_asn.yaml' else 'domain'
+        if name == ip_source.NAME:
+            continue
+        behavior = 'domain'
         values = read_payload(fetch(f'https://raw.githubusercontent.com/{UPSTREAM}/{commit}/{source}'), behavior)
         old_count = old_entries.get(name, {}).get('count')
         if old_count and not 0.8 * old_count <= len(values) <= 1.2 * old_count:
@@ -150,8 +153,15 @@ def build(key, upstream_commit=None, *, core, request=None):
                      old_entries.keys() != set(SOURCES) | {'ai_services.yaml', 'streaming_services.yaml',
                          'china_domains.yaml', 'user_feedback_rules.yaml', 'direct_apps.yaml', 'proxy_apps.yaml'}):
         raise ValueError('invalid previous provider set')
+    ip_source_name, ip_revision = None, ''
+    if previous:
+        authenticated, _ = panel_rules.verified(ROOT, previous['version'])
+        if authenticated != previous:
+            raise ValueError('invalid previous signature binding')
     panel, source = panel_rules.prepare(ROOT, previous, request)
     if source:
+        if panel['frozen']:
+            ip_source_name = 'frozen'
         commit = source['upstream']['commit']
         payloads = panel_rules.load_snapshot(ROOT, source, old_entries, read_payload)
         components = dict(previous['componentVersions'])
@@ -163,6 +173,14 @@ def build(key, upstream_commit=None, *, core, request=None):
                 payloads[name] = sorted(original | set(baseline))
     else:
         commit, payloads, components = fresh_data(previous, old_entries, upstream_commit)
+        old_ip = []
+        if previous:
+            raw = (previous_snapshot / ip_source.NAME).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != old_entries[ip_source.NAME]['sha256']:
+                raise ValueError('invalid prior IP provider')
+            old_ip = read_payload(raw.decode(), 'ipcidr')
+        values, ip_source_name, ip_revision = ip_source.resolve(fetch, old_ip)
+        payloads[ip_source.NAME] = values
     if not panel['frozen']:
         for kind, name in panel_rules.NAMES.items():
             payloads[name] = sorted(set(payloads[name]) | set(panel[kind]))
@@ -205,11 +223,17 @@ def build(key, upstream_commit=None, *, core, request=None):
             components['rules'] = bump(components['rules'])
         if not changed and not request:
             sync_latest(previous_snapshot)
+            if ip_source_name:
+                ip_source.receipt(ROOT, key, previous['version'], ip_source_name, ip_revision)
             print('No content changes; keep published snapshot.')
             return
     version = bump(previous['version']) if previous else '2.0.0'
     manifest = {'schemaVersion': 1, 'version': version, 'componentVersions': components,
                 'upstream': {'repository': UPSTREAM, 'commit': commit}, 'files': entries}
+    if ip_revision:
+        manifest['ipSource'] = dict(source=ip_source_name, revision=ip_revision)
+    elif (source or previous or {}).get('ipSource'):
+        manifest['ipSource'] = (source or previous)['ipSource']
     if panel != panel_rules.EMPTY:
         manifest['panel'] = panel
     manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
@@ -242,6 +266,8 @@ def build(key, upstream_commit=None, *, core, request=None):
                 (staged / name).write_text(text, encoding='utf-8', newline='\n')
             staged.rename(snapshot)
     sync_latest(snapshot)
+    if ip_source_name:
+        ip_source.receipt(ROOT, key, version, ip_source_name, ip_revision)
     print(f'Prepared signed snapshot {version}: {len(changed)} changed files.')
 
 
