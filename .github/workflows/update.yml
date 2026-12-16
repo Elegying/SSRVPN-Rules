@@ -1,11 +1,16 @@
 name: Publish verified rule snapshots
 on:
   workflow_dispatch:
+    inputs:
+      request:
+        type: string
+        required: false
+        description: Optional panel domain edits or signed snapshot restore
   schedule:
     - cron: '17 1 * * *'
   push:
     branches: [main]
-    paths: ['lists/**', 'baseline/**', 'publish.py', 'review.py', 'review-cases.json', 'test_publish.py', 'public-key.pem', '.github/workflows/update.yml']
+    paths: ['lists/**', 'baseline/**', 'publish.py', 'review.py', 'panel_rules.py', 'review-cases.json', 'test_publish.py', 'public-key.pem', '.github/workflows/update.yml']
 permissions:
   contents: write
 concurrency:
@@ -31,6 +36,7 @@ jobs:
           chmod 700 "$RUNNER_TEMP/mihomo"
       - name: Build and sign changed data
         env:
+          SSRVPN_RULE_REQUEST: ${{ inputs.request }}
           RULE_SIGNING_KEY: ${{ secrets.RULE_SIGNING_KEY }}
         shell: bash
         run: |

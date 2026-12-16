@@ -281,5 +281,94 @@ class PublisherTransactionTests(unittest.TestCase):
                     publish.build(key, 'b' * 40, core=root / 'core')
                 self.assertEqual(good, (root / 'latest/version.json').read_bytes())
 
+
+class SignedPanelPublicationTests(unittest.TestCase):
+    def setUp(self):
+        import json
+        import os
+        from pathlib import Path
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+        import publish
+        self.path = path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.key = path/'test-key'
+        subprocess.run(['openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', str(self.key)], check=True)
+        subprocess.run(['openssl', 'pkey', '-in', str(self.key), '-pubout', '-out', str(path/'public-key.pem')], check=True)
+        (path/'baseline').mkdir()
+        (path/'lists').mkdir()
+        for name in ['ai_services.yaml', 'china_domains.yaml', 'user_feedback_rules.yaml', 'streaming_services.yaml']:
+            (path/'baseline'/name).write_text(encode([name.replace('_', '-')+'.example']))
+        for kind in ['direct', 'proxy']:
+            (path/'lists'/(kind+'-apps.json')).write_text(json.dumps(dict(version='1.0.0', packages=[])))
+        (path/'review-cases.json').write_text(json.dumps(dict(
+            direct=['local.example'], proxy=['remote.example'], unknown=['unknown.example'])))
+        sources = {'direct.txt': 'local.example', 'proxy.txt': 'remote.example', 'gfw.txt': 'remote.example',
+                   'cncidr.txt': '192.0.2.0/24'}
+        self.enterContext(patch.object(publish, 'ROOT', path))
+        self.enterContext(patch.object(publish, 'fetch', side_effect=lambda url: encode([sources[url.rsplit('/', 1)[-1]]])))
+        self.core = Path(os.environ.get('SSRVPN_TEST_RULE_CORE', '/unused'))
+        if not os.environ.get('SSRVPN_TEST_RULE_CORE'):
+            self.enterContext(patch.object(publish, 'review_core'))
+        self.build()
+
+    def build(self, request=None):
+        import publish
+        publish.build(self.key, 'a'*40, core=self.core, request=request)
+
+    def request(self, action, **attrs):
+        import json
+        index = json.loads((self.path/'latest/version.json').read_bytes())
+        return dict(id='f'*32, base=index['manifestSha256'], action=action, **attrs)
+
+    def test_signed_edit_restore_hold_and_resume(self):
+        from panel_rules import verified
+        edit = self.request('edit', direct=['+.site.example'], proxy=['app.example'])
+        self.build(edit)
+        meta, _ = verified(self.path, '2.0.1')
+        self.assertEqual(meta['panel']['request'], edit['id'])
+        self.assertIn('+.site.example', (self.path/'latest/china_domains.yaml').read_text())
+        self.assertIn('app.example', (self.path/'latest/user_feedback_rules.yaml').read_text())
+        with self.assertRaisesRegex(ValueError, 'stale'):
+            self.build(edit)
+        self.build()
+        self.assertEqual(self.request('edit')['base'], verified(self.path, '2.0.1')[1])
+        self.build(self.request('restore', version='2.0.0'))
+        restored, digest = verified(self.path, '2.0.2')
+        self.assertTrue(restored['panel']['frozen'])
+        self.assertEqual(restored['componentVersions']['rules'], '2.0.2')
+        self.assertEqual(restored['files'], verified(self.path, '2.0.0')[0]['files'])
+        (self.path/'baseline/china_domains.yaml').write_text(encode(['new.example']))
+        self.build()
+        self.assertEqual(self.request('edit')['base'], digest)
+        with self.assertRaises(ValueError):
+            self.build(self.request('edit', direct=[], proxy=[]))
+        self.build(self.request('resume'))
+        self.assertFalse(verified(self.path, '2.0.3')[0]['panel']['frozen'])
+        self.assertIn('new.example', (self.path/'latest/china_domains.yaml').read_text())
+
+    def test_reject_malformed_routes_and_corrupt_or_unsigned_history(self):
+        import json
+        import subprocess
+        for domain in ['*.com', '+.com', 'a.example:443', 'bad\nMATCH,PROXY', 'app.example']:
+            with self.assertRaises(ValueError):
+                self.build(self.request('edit', direct=[domain], proxy=['+.app.example']))
+        with self.assertRaisesRegex(ValueError, 'higher-priority'):
+            self.build(self.request('edit', direct=['remote.example'], proxy=[]))
+        self.build(self.request('edit', direct=[], proxy=['app.example']))
+        restore = self.request('restore', version='2.0.0')
+        original = self.path/'snapshots/2.0.0/china_domains.yaml'
+        original.write_text(encode(['tampered.example']))
+        with self.assertRaisesRegex(ValueError, 'historical payload'):
+            self.build(restore)
+        version = original.with_name('version.json')
+        index = json.loads(version.read_bytes())
+        index['signature'] = 'A'*84 + 'AA=='
+        version.write_text(json.dumps(index))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.build(restore)
+        self.assertEqual(restore['base'], self.request('edit')['base'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a bounded, signed SSRVPN data snapshot; never accept upstream policies."""
 import argparse
+import panel_rules
 import ast
 import base64
 import hashlib
@@ -105,19 +106,7 @@ def version_tuple(version):
     return tuple(map(int, version.split('.')))
 
 
-def build(key, upstream_commit=None, *, core):
-    latest = ROOT / 'latest'
-    previous = None
-    previous_snapshot = None
-    if (latest / 'version.json').exists():
-        descriptor = json.loads((latest / 'version.json').read_text())
-        version_tuple(descriptor['version'])
-        previous_snapshot = ROOT / 'snapshots' / descriptor['version']
-        manifest_bytes = (previous_snapshot / 'manifest.json').read_bytes()
-        if hashlib.sha256(manifest_bytes).hexdigest() != descriptor['manifestSha256']:
-            raise ValueError('previous snapshot manifest mismatch')
-        previous = json.loads(manifest_bytes)
-    old_entries = {e['name']: e for e in previous['files']} if previous else {}
+def fresh_data(previous, old_entries, upstream_commit):
     commit = upstream_commit or json.loads(fetch(f'https://api.github.com/repos/{UPSTREAM}/commits/release'))['sha']
     if not re.fullmatch('[0-9a-f]{40}', commit):
         raise ValueError('invalid upstream revision')
@@ -132,9 +121,6 @@ def build(key, upstream_commit=None, *, core):
         if old_count and not 0.8 * old_count <= len(values) <= 1.2 * old_count:
             raise ValueError(f'abnormal upstream count change: {name}')
         payloads[name] = values
-    cases = json.loads((ROOT / 'review-cases.json').read_text())
-    checked = review_routes(payloads, cases)
-    write_report(f'Routing expectations: {checked} PASS')
     components = dict(previous['componentVersions']) if previous else {'rules': '2.0.0', 'directApps': '1.0.0', 'proxyApps': '1.0.0'}
     for stem, component, filename in [('direct-apps', 'directApps', 'direct_apps.yaml'), ('proxy-apps', 'proxyApps', 'proxy_apps.yaml')]:
         data = json.loads((ROOT / 'lists' / (stem + '.json')).read_text())
@@ -143,14 +129,63 @@ def build(key, upstream_commit=None, *, core):
         if len(payloads[filename]) != len(data['packages']):
             raise ValueError('duplicate application')
         components[component] = data['version']
+    return commit, payloads, components
+
+
+def build(key, upstream_commit=None, *, core, request=None):
+    latest = ROOT / 'latest'
+    previous = None
+    previous_snapshot = None
+    if (latest / 'version.json').exists():
+        descriptor = json.loads((latest / 'version.json').read_text())
+        version_tuple(descriptor['version'])
+        previous_snapshot = ROOT / 'snapshots' / descriptor['version']
+        manifest_bytes = (previous_snapshot / 'manifest.json').read_bytes()
+        if hashlib.sha256(manifest_bytes).hexdigest() != descriptor['manifestSha256']:
+            raise ValueError('previous snapshot manifest mismatch')
+        previous = json.loads(manifest_bytes)
+    old_entries = {e['name']: e for e in previous['files']} if previous else {}
+    if previous and (previous['version'] != descriptor['version'] or
+                     len(old_entries) != len(previous['files']) or
+                     old_entries.keys() != set(SOURCES) | {'ai_services.yaml', 'streaming_services.yaml',
+                         'china_domains.yaml', 'user_feedback_rules.yaml', 'direct_apps.yaml', 'proxy_apps.yaml'}):
+        raise ValueError('invalid previous provider set')
+    panel, source = panel_rules.prepare(ROOT, previous, request)
+    if source:
+        commit = source['upstream']['commit']
+        payloads = panel_rules.load_snapshot(ROOT, source, old_entries, read_payload)
+        components = dict(previous['componentVersions'])
+        if not panel['frozen']:
+            # Remove only the previous operator additions. Baseline entries are never editable.
+            for kind, name in panel_rules.NAMES.items():
+                original = set(payloads[name]) - set(previous.get('panel', {}).get(kind, []))
+                baseline = read_payload((ROOT / 'baseline' / name).read_text(), 'domain')
+                payloads[name] = sorted(original | set(baseline))
+    else:
+        commit, payloads, components = fresh_data(previous, old_entries, upstream_commit)
+    if not panel['frozen']:
+        for kind, name in panel_rules.NAMES.items():
+            payloads[name] = sorted(set(payloads[name]) | set(panel[kind]))
+    panel_rules.check_direct_targets(panel, payloads)
+    cases = json.loads((ROOT / 'review-cases.json').read_text())
+    checked = review_routes(payloads, cases)
+    write_report(f'Routing expectations: {checked} PASS')
     if set(payloads['direct_apps.yaml']) & set(payloads['proxy_apps.yaml']):
         raise ValueError('conflicting application lists')
     contents = {name: encode(values) for name, values in payloads.items()}
     entries = [{'name': name, 'behavior': ('packages' if name.endswith('_apps.yaml') else 'ipcidr' if name == 'company_asn.yaml' else 'domain'),
                 'count': len(payloads[name]), 'sha256': hashlib.sha256(text.encode()).hexdigest()} for name, text in sorted(contents.items())]
+    if set(payloads) != set(SOURCES) | {'ai_services.yaml', 'streaming_services.yaml',
+                                       'china_domains.yaml', 'user_feedback_rules.yaml',
+                                       'direct_apps.yaml', 'proxy_apps.yaml'}:
+        raise ValueError('invalid provider set')
     previous_payloads = {}
     for name, entry in old_entries.items():
+        if name not in payloads:
+            raise ValueError('invalid prior provider')
         old_text = (previous_snapshot / name).read_text()
+        if name in SOURCES and entry['count'] and not 0.8 * entry['count'] <= len(payloads[name]) <= 1.2 * entry['count']:
+            raise ValueError('abnormal snapshot count change')
         if hashlib.sha256(old_text.encode()).hexdigest() != entry['sha256']:
             raise ValueError('previous snapshot payload mismatch')
         previous_payloads[name] = read_payload(old_text, entry['behavior'])
@@ -168,14 +203,18 @@ def build(key, upstream_commit=None, *, core):
                 components[component] = old_version
         if changed - {'direct_apps.yaml', 'proxy_apps.yaml'}:
             components['rules'] = bump(components['rules'])
-        if not changed:
+        if not changed and not request:
             sync_latest(previous_snapshot)
             print('No content changes; keep published snapshot.')
             return
     version = bump(previous['version']) if previous else '2.0.0'
     manifest = {'schemaVersion': 1, 'version': version, 'componentVersions': components,
                 'upstream': {'repository': UPSTREAM, 'commit': commit}, 'files': entries}
+    if panel != panel_rules.EMPTY:
+        manifest['panel'] = panel
     manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
+    if len(manifest_text.encode()) > 65536:
+        raise ValueError('manifest exceeds client limit')
     digest = hashlib.sha256(manifest_text.encode()).hexdigest()
     signed = f'SSRVPN rules v1\n{version}\n{digest}\n'.encode()
     with tempfile.TemporaryDirectory() as temporary:
@@ -200,7 +239,7 @@ def build(key, upstream_commit=None, *, core):
             staged = Path(temporary) / 'complete'
             staged.mkdir()
             for name, text in contents.items():
-                (staged / name).write_text(text)
+                (staged / name).write_text(text, encoding='utf-8', newline='\n')
             staged.rename(snapshot)
     sync_latest(snapshot)
     print(f'Prepared signed snapshot {version}: {len(changed)} changed files.')
@@ -213,7 +252,9 @@ if __name__ == '__main__':
     parser.add_argument('--core', required=True, type=Path)
     args = parser.parse_args()
     try:
-        build(args.key, args.upstream_commit, core=args.core)
+        raw = os.environ.get('SSRVPN_RULE_REQUEST', '')
+        build(args.key, args.upstream_commit, core=args.core,
+              request=json.loads(raw) if raw else None)
     except Exception as error:
         write_report(f'Rule review/publication FAILED: {type(error).__name__}: {error}')
         raise
