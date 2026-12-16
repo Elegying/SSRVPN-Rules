@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.55",
+  "version": "2.0.56",
   "componentVersions": {
-    "rules": "2.0.54",
+    "rules": "2.0.55",
     "directApps": "1.0.1",
     "proxyApps": "1.0.1"
   },
   "upstream": {
     "repository": "Loyalsoldier/clash-rules",
-    "commit": "51d807f1c22119a1e2880f49a30ba8f75bd850c0"
+    "commit": "050d60e54ef5122951c21f56c5e777daff501a50"
   },
   "files": [
     {
@@ -26,14 +26,14 @@
     {
       "name": "cn.yaml",
       "behavior": "domain",
-      "count": 110260,
-      "sha256": "7da608f7f33c30aab8c4d91eb4338517a280e857dd3d9871c29e83c397148b84"
+      "count": 108563,
+      "sha256": "0ba43e20a0ff3bd3271a096f15db6f3a3ca638b14c0507c850ad053702bd73c9"
     },
     {
       "name": "company_asn.yaml",
       "behavior": "ipcidr",
-      "count": 9735,
-      "sha256": "9632f1042278ece7fd930f894ab5ec6c73c41c00becb707fac24d62a6f68e0cb"
+      "count": 9696,
+      "sha256": "9a6dfbe56eeac82bb958f69021f319017beacc55c72f71d995f81189bd8c5943"
     },
     {
       "name": "direct_apps.yaml",
@@ -44,14 +44,14 @@
     {
       "name": "foreign_services.yaml",
       "behavior": "domain",
-      "count": 27293,
-      "sha256": "3b4f3a2b8727a8eeaa9f45a882b8cb90425aad7e992fbe2804a8033491396c11"
+      "count": 27322,
+      "sha256": "b4894b2c759529fccd52fe4e9c6f1fc45c6e45f6564148cf5cf11af922c7d0b9"
     },
     {
       "name": "gfw.yaml",
       "behavior": "domain",
-      "count": 4484,
-      "sha256": "a13da2f9e89150eb022b65f058ffbe3d53f887f9e20062941fb7b724f687850f"
+      "count": 4489,
+      "sha256": "2d92f2b3938da57ae8ef3cf3adfd658b7f8efc293436565c4a6f5040ec3aa9b3"
     },
     {
       "name": "proxy_apps.yaml",
@@ -71,5 +71,9 @@
       "count": 2,
       "sha256": "c7211a8e5b29abe0b7dd1a36ee56e55c548763d0a962837b5cfaa181cfb1713b"
     }
-  ]
+  ],
+  "ipSource": {
+    "source": "primary",
+    "revision": "87fb8b85bb27321c4c62112e54431a4805ee4b5b"
+  }
 }
