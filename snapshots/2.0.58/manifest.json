@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "version": "2.0.58",
+  "componentVersions": {
+    "rules": "2.0.57",
+    "directApps": "1.0.1",
+    "proxyApps": "1.0.1"
+  },
+  "upstream": {
+    "repository": "Loyalsoldier/clash-rules",
+    "commit": "d8056ffa75ed7a065ac3c0804e5456af3f5d54ee"
+  },
+  "files": [
+    {
+      "name": "ai_services.yaml",
+      "behavior": "domain",
+      "count": 69,
+      "sha256": "a49ba17cde801dc056f6e9600b5f736b2aecfce46d61183ccaa4fce58b096be0"
+    },
+    {
+      "name": "china_domains.yaml",
+      "behavior": "domain",
+      "count": 2977,
+      "sha256": "3b15e558feaaa49a25ac03101e526a943728676a68f14eb9ef691d067320ba7f"
+    },
+    {
+      "name": "cn.yaml",
+      "behavior": "domain",
+      "count": 108322,
+      "sha256": "16770a77c0b03eba4b8c5fcfd978dedf478158193ef3574ca070ee4ddefb139d"
+    },
+    {
+      "name": "company_asn.yaml",
+      "behavior": "ipcidr",
+      "count": 9735,
+      "sha256": "cf9894314092fbc11eedf3363b038480bedb552dfdd90b2f834b1da618f60077"
+    },
+    {
+      "name": "direct_apps.yaml",
+      "behavior": "packages",
+      "count": 205,
+      "sha256": "0aaef071f0df7830677670b87bcbf0c249630cc1689cafe8e07f7a0e073216b2"
+    },
+    {
+      "name": "foreign_services.yaml",
+      "behavior": "domain",
+      "count": 26857,
+      "sha256": "8dc8b3fa727e0d72d10f2781b5fc49e68ea1e172af019c09de408676781dcf18"
+    },
+    {
+      "name": "gfw.yaml",
+      "behavior": "domain",
+      "count": 4490,
+      "sha256": "f7aaf3a03dd112af35c2225d17da7d476d20ed15ff189e20299a023385709867"
+    },
+    {
+      "name": "proxy_apps.yaml",
+      "behavior": "packages",
+      "count": 39,
+      "sha256": "e3d64c7915234cf0715ac229605bd18a8d83171a3b50701b6b6bcea2886d6ad9"
+    },
+    {
+      "name": "streaming_services.yaml",
+      "behavior": "domain",
+      "count": 301,
+      "sha256": "951e9df895bc583d6cdd89767f3064c01f279df949103286bf801a274f7b47c7"
+    },
+    {
+      "name": "user_feedback_rules.yaml",
+      "behavior": "domain",
+      "count": 2,
+      "sha256": "c7211a8e5b29abe0b7dd1a36ee56e55c548763d0a962837b5cfaa181cfb1713b"
+    }
+  ],
+  "ipSource": {
+    "source": "primary",
+    "revision": "7d63891590b4c2547c00cdaacc9870c8f2f42599"
+  }
+}
