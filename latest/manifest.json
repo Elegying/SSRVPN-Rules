@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.64",
+  "version": "2.0.65",
   "componentVersions": {
-    "rules": "2.0.63",
+    "rules": "2.0.64",
     "directApps": "1.0.1",
     "proxyApps": "1.0.1"
   },
   "upstream": {
     "repository": "Loyalsoldier/clash-rules",
-    "commit": "7c78f00d290014137c981593f9b02fd6fa64d42c"
+    "commit": "398bd0bccbc462cdc65f674e4b761575365882df"
   },
   "files": [
     {
@@ -44,14 +44,14 @@
     {
       "name": "foreign_services.yaml",
       "behavior": "domain",
-      "count": 26907,
-      "sha256": "26b0588be86b3c0cd3368259e052e2a0c625493f77d00270f847d28f93862b70"
+      "count": 26908,
+      "sha256": "e16ea87cb045a48f2135d15de7660479584f05c8983db5251ee876a91c0bdb3a"
     },
     {
       "name": "gfw.yaml",
       "behavior": "domain",
-      "count": 4493,
-      "sha256": "c12562245f9ea42a7cb4847ff5cc3e6ba469a23e4a8dbf20aa0f6bfe7329a126"
+      "count": 4497,
+      "sha256": "30939a31da48615b346be46ec4704a311ba1f48c068348ada66abe2005c8598b"
     },
     {
       "name": "proxy_apps.yaml",
