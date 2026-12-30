@@ -10,7 +10,7 @@ on:
       approve_cu_cn_20261222:
         type: boolean
         default: false
-        description: Review the pinned APNIC CU-CN change for signed 2.0.67 only
+        description: Review the pinned APNIC CU-CN change for signed 2.0.68 only
       request:
         type: string
         required: false

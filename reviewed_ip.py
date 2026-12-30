@@ -1,4 +1,4 @@
-"""One verified CU-CN allocation event, only for signed snapshot 2.0.67."""
+"""One verified CU-CN allocation event, only for signed snapshot 2.0.68."""
 import hashlib
 import ipaddress
 import os
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import ip_source
 
-BEFORE = 'afdf5adf301617db58fa14f5bf1a8d62bdb79bcab615334988c970f8bd97768f'
-AFTER = '2b82148e40d690344c5cb2fa530e692499fa1ed6517544eac0165767ec7ecf94'
+BEFORE = 'a836e75cd92e2766fdb18978d6c7b7aa218bf140ac4560c57a69ca5928293f79'
+AFTER = '8fc63e323bd50c60690034b3a5cbccfa8a86528968f1f20457083cb08265c52d'
 OLD_IP = '032bfc847f6d328f0d409750319b79010564c5d1c7fcd74b451c45dd19fa2e62'
 NEW_IP = 'de5703bc0db3e774c96aad562b413ea348bad144b518d248b5d9e792a8d18e8c'
 PRIMARY = '84ecef74760e3fb28e4a55a54847b0469c161b68'
