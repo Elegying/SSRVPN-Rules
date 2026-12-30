@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.68",
+  "version": "2.0.69",
   "componentVersions": {
-    "rules": "2.0.67",
+    "rules": "2.0.68",
     "directApps": "1.0.1",
     "proxyApps": "1.0.1"
   },
@@ -32,8 +32,8 @@
     {
       "name": "company_asn.yaml",
       "behavior": "ipcidr",
-      "count": 9672,
-      "sha256": "032bfc847f6d328f0d409750319b79010564c5d1c7fcd74b451c45dd19fa2e62"
+      "count": 9675,
+      "sha256": "de5703bc0db3e774c96aad562b413ea348bad144b518d248b5d9e792a8d18e8c"
     },
     {
       "name": "direct_apps.yaml",
@@ -74,6 +74,6 @@
   ],
   "ipSource": {
     "source": "primary",
-    "revision": "34328ff58b5867c5c1aa862a46eb9da7e79d6a3f"
+    "revision": "84ecef74760e3fb28e4a55a54847b0469c161b68"
   }
 }
