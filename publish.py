@@ -14,6 +14,7 @@ import re
 import subprocess
 import tempfile
 import urllib.request
+from urllib.parse import urlsplit
 from review import review_changes, review_core, review_routes, write_report
 
 ROOT = Path(__file__).resolve().parent
@@ -34,15 +35,26 @@ BROWSERS = {'com.android.chrome', 'com.chrome.beta', 'com.chrome.dev', 'com.chro
 
 
 def fetch(url):
+    target = urlsplit(url)
+    if target.scheme != 'https' or target.netloc not in {'api.github.com', 'raw.githubusercontent.com'}:
+        raise ValueError('unrecognized rule source')
     request = urllib.request.Request(url, headers={'User-Agent': 'SSRVPN-rules-builder/2'})
-    with urllib.request.urlopen(request, timeout=30) as response:
+    token = os.environ.get('SSRVPN_RULE_API_TOKEN')
+    if token and target.netloc == 'api.github.com':
+        request.add_unredirected_header('Authorization', f'Bearer {token}')
+    # The upstream API and raw content URLs are pinned; never follow a mirror.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
         data = response.read(LIMIT + 1)
     if not data or len(data) > LIMIT:
         raise ValueError('upstream exceeds size limit')
     return data.decode('utf-8')
 
 
-def read_payload(text, behavior):
+def read_payload(text, behavior, *, upstream=False):
     if len(text.encode()) > LIMIT:
         raise ValueError('payload too large')
     if behavior == 'packages' and text.strip() == 'payload: []':
@@ -57,7 +69,9 @@ def read_payload(text, behavior):
         value = line[2:].strip()
         if value.startswith(('"', "'")):
             value = ast.literal_eval(value)
-        if not isinstance(value, str) or value in values[-1:]:
+        # Upstream domain aggregations may repeat the same row. Validate every
+        # row, then count and review the normalized set, as for distant repeats.
+        if not isinstance(value, str) or (value in values[-1:] and not (upstream and behavior == 'domain')):
             raise ValueError('invalid payload')
         if behavior == 'domain':
             value = value.lower()
@@ -118,8 +132,8 @@ def fresh_data(previous, old_entries, upstream_commit):
     for name, source in SOURCES.items():
         if name == ip_source.NAME:
             continue
-        behavior = 'domain'
-        values = read_payload(fetch(f'https://raw.githubusercontent.com/{UPSTREAM}/{commit}/{source}'), behavior)
+        text = fetch(f'https://raw.githubusercontent.com/{UPSTREAM}/{commit}/{source}')
+        values = read_payload(text, 'domain', upstream=True)
         old_count = old_entries.get(name, {}).get('count')
         if old_count and not 0.8 * old_count <= len(values) <= 1.2 * old_count:
             raise ValueError(f'abnormal upstream count change: {name}')

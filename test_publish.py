@@ -4,6 +4,39 @@ from review import review_changes, review_routes
 
 
 class RuleValidationTests(unittest.TestCase):
+    def test_upstream_repeats_are_normalized_before_review(self):
+        import publish
+        from unittest.mock import patch
+        rows = ['+.api.example', '+.api.example', '+.cdn.example']
+        with patch.object(publish, 'fetch', return_value=encode(rows)):
+            _, payloads, _ = publish.fresh_data(None, {}, 'a' * 40)
+            self.assertEqual(payloads['cn.yaml'], ['+.api.example', '+.cdn.example'])
+            with self.assertRaisesRegex(ValueError, 'abnormal upstream count'):
+                publish.fresh_data(None, {'cn.yaml': {'count': 3}}, 'a' * 40)
+        with self.assertRaises(ValueError):
+            read_payload(encode(rows), 'domain')
+        with patch.object(publish, 'fetch', return_value=encode(rows + ['+.com'])):
+            with self.assertRaises(ValueError):
+                publish.fresh_data(None, {}, 'a' * 40)
+
+    def test_source_token_stays_on_github_api(self):
+        import os
+        import publish
+        from unittest.mock import patch
+        with patch.dict(os.environ, SSRVPN_RULE_API_TOKEN='fixture'), \
+                patch('urllib.request.build_opener') as opener:
+            fetch = opener.return_value.open
+            fetch.return_value.__enter__.return_value.read.return_value = b'{}'
+            publish.fetch('https://api.github.com/repos/Loyalsoldier/clash-rules/commits/release')
+            request = fetch.call_args.args[0]
+            self.assertEqual(request.get_header('Authorization'), 'Bearer fixture')
+            self.assertNotIn('Authorization', request.headers)
+            publish.fetch('https://raw.githubusercontent.com/example/repo/commit/list')
+            self.assertFalse(fetch.call_args.args[0].has_header('Authorization'))
+            with self.assertRaises(ValueError):
+                publish.fetch('https://api.github.com@example.test/payload')
+            self.assertEqual(fetch.call_count, 2)
+
     def test_route_review_preserves_exact_suffix_and_wildcard_matching(self):
         payloads = {name: [] for name in ['gfw.yaml', 'foreign_services.yaml',
                     'ai_services.yaml', 'streaming_services.yaml',
