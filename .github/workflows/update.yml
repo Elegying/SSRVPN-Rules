@@ -7,6 +7,10 @@ on:
         required: false
         default: false
         type: boolean
+      approve_cu_cn_20261222:
+        type: boolean
+        default: false
+        description: Review the pinned APNIC CU-CN change for signed 2.0.67 only
       request:
         type: string
         required: false
@@ -39,10 +43,14 @@ jobs:
           echo "05b3d60ccfd828ce62f5b70e1e24f15b8e4cda312e4795d82775ed3ce0c0ffcf  $RUNNER_TEMP/mihomo.gz" | sha256sum --check
           gzip -dc "$RUNNER_TEMP/mihomo.gz" > "$RUNNER_TEMP/mihomo"
           chmod 700 "$RUNNER_TEMP/mihomo"
+      - name: Fetch fixed APNIC evidence for manual review
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_cu_cn_20261222 && !inputs.verify_only }}
+        run: curl --fail --silent --show-error --max-time 60 --retry 2 --max-filesize 5000000 --output "$RUNNER_TEMP/delegated-apnic-20261231" https://ftp.apnic.net/stats/apnic/delegated-apnic-20261231
       - name: Build and sign changed data
         if: ${{ !inputs.verify_only }}
         env:
           SSRVPN_RULE_API_TOKEN: ${{ github.token }}
+          SSRVPN_CU_CN_REVIEW: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_cu_cn_20261222 }}
           SSRVPN_RULE_REQUEST: ${{ inputs.request }}
           RULE_SIGNING_KEY: ${{ secrets.RULE_SIGNING_KEY }}
         shell: bash

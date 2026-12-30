@@ -172,6 +172,11 @@ def build(key, upstream_commit=None, *, core, request=None):
         authenticated, _ = panel_rules.verified(ROOT, previous['version'])
         if authenticated != previous:
             raise ValueError('invalid previous signature binding')
+    manual = os.environ.get('SSRVPN_CU_CN_REVIEW') == 'true'
+    if manual:
+        import reviewed_ip
+        reviewed_ip.require_dispatch(descriptor['manifestSha256'] if previous else None, request)
+        upstream_commit = previous['upstream']['commit']
     panel, source = panel_rules.prepare(ROOT, previous, request)
     if source:
         if panel['frozen']:
@@ -193,7 +198,10 @@ def build(key, upstream_commit=None, *, core, request=None):
             if hashlib.sha256(raw).hexdigest() != old_entries[ip_source.NAME]['sha256']:
                 raise ValueError('invalid prior IP provider')
             old_ip = read_payload(raw.decode(), 'ipcidr')
-        values, ip_source_name, ip_revision = ip_source.resolve(fetch, old_ip)
+        if manual:
+            values, ip_source_name, ip_revision = reviewed_ip.resolve(fetch, old_ip, encode)
+        else:
+            values, ip_source_name, ip_revision = ip_source.resolve(fetch, old_ip)
         payloads[ip_source.NAME] = values
     if not panel['frozen']:
         for kind, name in panel_rules.NAMES.items():
@@ -253,6 +261,8 @@ def build(key, upstream_commit=None, *, core, request=None):
     manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
     if len(manifest_text.encode()) > 65536:
         raise ValueError('manifest exceeds client limit')
+    if manual:
+        reviewed_ip.check(manifest_text.encode(), reviewed_ip.AFTER)
     digest = hashlib.sha256(manifest_text.encode()).hexdigest()
     signed = f'SSRVPN rules v1\n{version}\n{digest}\n'.encode()
     with tempfile.TemporaryDirectory() as temporary:
